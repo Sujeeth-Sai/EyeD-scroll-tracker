@@ -68,28 +68,53 @@ class NotificationHelper(private val context: Context) {
             id = NOTIF_ID_LIMIT_80,
             channelId = CHANNEL_LIMITS,
             title = "Approaching your daily goal",
-            body = "You've scrolled $used today — about $remaining left of your ${limitMinutes}m goal. Good moment to wind down."
+            body = "You've scrolled $used today — about $remaining left of your ${limitMinutes}m goal. Good moment to wind down.",
+            actions = listOf(
+                buildAction(NOTIF_ID_LIMIT_80, 101, NudgeActionReceiver.ACTION_SNOOZE_10, "Snooze 10m")
+            )
         )
     }
 
-    fun postDailyLimitReached100(totalMillis: Long, limitMinutes: Int) {
+    fun postDailyLimitReachedOrEscalation(
+        totalMillis: Long,
+        limitMinutes: Int,
+        nudgeCount: Int
+    ) {
         if (!canPostNotifications()) return
-        val used = TimeFormatters.formatDurationShort(totalMillis)
+        val msg = NudgePolicy.buildOverLimitMessage(totalMillis, limitMinutes, nudgeCount)
+        val priority = if (nudgeCount >= 2) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT
         notify(
             id = NOTIF_ID_LIMIT_100,
             channelId = CHANNEL_LIMITS,
-            title = "Daily scrolling goal reached",
-            body = "You've spent $used on Reels & Shorts today (goal: ${limitMinutes}m). Tomorrow is a fresh slate whenever you're ready to pause."
+            title = msg.title,
+            body = msg.body,
+            priority = priority,
+            actions = listOf(
+                buildAction(NOTIF_ID_LIMIT_100, 201, NudgeActionReceiver.ACTION_SNOOZE_10, "Snooze 10m"),
+                buildAction(NOTIF_ID_LIMIT_100, 202, NudgeActionReceiver.ACTION_SNOOZE_30, "Snooze 30m"),
+                buildAction(NOTIF_ID_LIMIT_100, 203, NudgeActionReceiver.ACTION_MUTE_TODAY, "Mute today")
+            )
         )
     }
 
-    fun postContinuousScrollingReminder(app: TrackedApp, continuousMinutes: Int) {
+    fun postContinuousScrollingReminder(
+        app: TrackedApp,
+        continuousMinutes: Int,
+        streakCount: Int
+    ) {
         if (!canPostNotifications()) return
+        val msg = NudgePolicy.buildContinuousMessage(app, continuousMinutes, streakCount)
+        val priority = if (streakCount >= 2) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT
         notify(
             id = NOTIF_ID_BREAK_REMINDER,
             channelId = CHANNEL_BREAKS,
-            title = "Quick breather?",
-            body = "You've been scrolling ${app.displayName} for about $continuousMinutes minutes straight. Stretch your eyes or take a short pause."
+            title = msg.title,
+            body = msg.body,
+            priority = priority,
+            actions = listOf(
+                buildAction(NOTIF_ID_BREAK_REMINDER, 301, NudgeActionReceiver.ACTION_SNOOZE_10, "Snooze 10m"),
+                buildAction(NOTIF_ID_BREAK_REMINDER, 302, NudgeActionReceiver.ACTION_MUTE_TODAY, "Mute today")
+            )
         )
     }
 
@@ -103,7 +128,33 @@ class NotificationHelper(private val context: Context) {
         )
     }
 
-    private fun notify(id: Int, channelId: String, title: String, body: String) {
+    private fun buildAction(
+        notifId: Int,
+        requestCode: Int,
+        action: String,
+        label: String
+    ): NotificationCompat.Action {
+        val intent = Intent(context, NudgeActionReceiver::class.java).apply {
+            this.action = action
+            putExtra(NudgeActionReceiver.EXTRA_NOTIFICATION_ID, notifId)
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Action.Builder(0, label, pi).build()
+    }
+
+    private fun notify(
+        id: Int,
+        channelId: String,
+        title: String,
+        body: String,
+        priority: Int = NotificationCompat.PRIORITY_DEFAULT,
+        actions: List<NotificationCompat.Action> = emptyList()
+    ) {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
@@ -114,18 +165,19 @@ class NotificationHelper(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification_eye)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
+            .setPriority(priority)
+
+        actions.forEach { builder.addAction(it) }
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(id, notification)
+            NotificationManagerCompat.from(context).notify(id, builder.build())
         }
     }
 

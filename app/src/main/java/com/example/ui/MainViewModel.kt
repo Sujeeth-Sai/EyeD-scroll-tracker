@@ -12,9 +12,11 @@ import com.example.data.repository.DaySummary
 import com.example.data.repository.HistoryRange
 import com.example.data.repository.HistorySummary
 import com.example.data.repository.SessionRepository
+import com.example.data.repository.StreakSummary
 import com.example.tracking.DebugSnapshot
 import com.example.tracking.DebugTelemetryStore
 import com.example.tracking.LiveTrackingState
+import com.example.tracking.TrackedApp
 import com.example.tracking.TrackingStateStore
 import com.example.util.PermissionStatus
 import com.example.util.PermissionUtils
@@ -34,6 +36,7 @@ data class HistoryUiState(
     val range: HistoryRange = HistoryRange.WEEK,
     val anchorDate: LocalDate = LocalDate.now(),
     val selectedBarId: String? = null,
+    val selectedAppFilter: TrackedApp? = null,
     val summary: HistorySummary = SessionRepository.buildHistorySummary(
         emptyList(),
         HistoryRange.WEEK,
@@ -63,6 +66,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _historyRange = MutableStateFlow(HistoryRange.WEEK)
     private val _historyAnchor = MutableStateFlow(LocalDate.now())
     private val _selectedBarId = MutableStateFlow<String?>(null)
+    private val _selectedAppFilter = MutableStateFlow<TrackedApp?>(null)
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
@@ -124,18 +128,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (pastDays.isEmpty()) null else pastDays.map { day -> day.sumOf { it.durationMillis } }.average().toLong()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val streakSummary: StateFlow<StreakSummary> = combine(
+        mergedSessions,
+        preferences,
+        _todayDateKey
+    ) { allSessions, prefs, dateKey ->
+        val today = runCatching { LocalDate.parse(dateKey) }.getOrDefault(LocalDate.now())
+        SessionRepository.computeStreakSummary(allSessions, prefs.dailyLimitMinutes, today)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        SessionRepository.computeStreakSummary(emptyList(), 45)
+    )
+
     val historyUiState: StateFlow<HistoryUiState> = combine(
         mergedSessions,
         _historyRange,
         _historyAnchor,
-        _selectedBarId
-    ) { allSessions, range, anchor, selectedBar ->
-        val summary = SessionRepository.buildHistorySummary(allSessions, range, anchor)
+        _selectedBarId,
+        _selectedAppFilter
+    ) { allSessions, range, anchor, selectedBar, appFilter ->
+        val summary = SessionRepository.buildHistorySummary(allSessions, range, anchor, appFilter)
         val filtered = SessionRepository.filterSessionsByBar(summary.sessions, range, selectedBar, anchor)
         HistoryUiState(
             range = range,
             anchorDate = anchor,
             selectedBarId = selectedBar,
+            selectedAppFilter = appFilter,
             summary = summary,
             filteredSessions = filtered
         )
@@ -202,6 +221,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _selectedBarId.value = if (_selectedBarId.value == barId) null else barId
     }
 
+    fun selectHistoryAppFilter(appFilter: TrackedApp?) {
+        _selectedAppFilter.value = appFilter
+        _selectedBarId.value = null
+    }
+
     fun setDailyLimitMinutes(minutes: Int) {
         viewModelScope.launch {
             prefsRepo.setDailyLimitMinutes(minutes)
@@ -215,6 +239,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setContinuousReminderMinutes(minutes: Int) {
         viewModelScope.launch { prefsRepo.setContinuousReminderMinutes(minutes) }
+    }
+
+    fun setEscalatingNudgesEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setEscalatingNudgesEnabled(enabled) }
+    }
+
+    fun setTrackReelsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setTrackReelsEnabled(enabled)
+            if (!enabled) {
+                TrackingStateStore.requestImmediateFlush("Reels tracking turned off")
+            }
+            _toastMessage.value = if (enabled) "Reels tracking resumed" else "Reels tracking paused"
+        }
+    }
+
+    fun setTrackShortsEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setTrackShortsEnabled(enabled)
+            if (!enabled) {
+                TrackingStateStore.requestImmediateFlush("Shorts tracking turned off")
+            }
+            _toastMessage.value = if (enabled) "Shorts tracking resumed" else "Shorts tracking paused"
+        }
+    }
+
+    fun snoozeNudges(minutes: Int) {
+        viewModelScope.launch {
+            prefsRepo.snoozeNudgesUntil(System.currentTimeMillis() + minutes * 60_000L)
+            _toastMessage.value = "Nudges snoozed for ${minutes}m"
+        }
+    }
+
+    fun muteNudgesToday() {
+        viewModelScope.launch {
+            prefsRepo.muteNudgesForDate(SessionRepository.todayDateKey())
+            _toastMessage.value = "Nudges muted for today"
+        }
+    }
+
+    fun resumeNudges() {
+        viewModelScope.launch {
+            prefsRepo.resumeNudges()
+            _toastMessage.value = "Nudges active again"
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {

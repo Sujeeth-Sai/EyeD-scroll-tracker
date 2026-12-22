@@ -28,9 +28,11 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -77,6 +79,12 @@ fun SettingsScreen(
     onDailyLimitChange: (Int) -> Unit,
     onContinuousReminderEnabledChange: (Boolean) -> Unit,
     onContinuousReminderMinutesChange: (Int) -> Unit,
+    onEscalatingNudgesEnabledChange: (Boolean) -> Unit,
+    onTrackReelsEnabledChange: (Boolean) -> Unit,
+    onTrackShortsEnabledChange: (Boolean) -> Unit,
+    onSnoozeNudges: (Int) -> Unit,
+    onMuteNudgesToday: () -> Unit,
+    onResumeNudges: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onExportCsv: (android.net.Uri) -> Unit,
     onDeleteAllData: () -> Unit,
@@ -183,6 +191,47 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("daily_limit_slider")
                     )
 
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(15, 30, 45, 60, 90).forEach { preset ->
+                            val active = sliderDailyLimit.roundToInt() == preset
+                            Surface(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    sliderDailyLimit = preset.toFloat()
+                                    onDailyLimitChange(preset)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("daily_limit_preset_$preset"),
+                                shape = RoundedCornerShape(50),
+                                color = if (active) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                    else ext.cardBorder.copy(alpha = 0.5f)
+                                )
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${preset}m",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (active) MaterialTheme.colorScheme.primary else ext.secondaryText
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 10.dp),
                         color = ext.cardBorder.copy(alpha = 0.5f)
@@ -232,6 +281,121 @@ fun SettingsScreen(
                             valueRange = 5f..60f,
                             steps = 10, // 5-minute increments
                             modifier = Modifier.testTag("continuous_reminder_slider")
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = ext.cardBorder.copy(alpha = 0.5f)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Smart escalating nudges",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Follow up every 10 min past your limit with snooze buttons",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ext.secondaryText
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Switch(
+                            checked = preferences.escalatingNudgesEnabled,
+                            onCheckedChange = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onEscalatingNudgesEnabledChange(it)
+                            },
+                            modifier = Modifier.testTag("escalating_nudges_switch")
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    val todayKey = com.example.data.repository.SessionRepository.todayDateKey()
+                    val mutedToday = preferences.nudgesMutedDate == todayKey
+                    val snoozedNow = preferences.nudgesSnoozedUntilMs > System.currentTimeMillis()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (mutedToday || snoozedNow) {
+                            Surface(
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onResumeNudges()
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_resume_nudges"),
+                                shape = RoundedCornerShape(50),
+                                color = ext.limitUnderContainer,
+                                border = BorderStroke(1.dp, ext.limitUnder.copy(alpha = 0.4f))
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = if (mutedToday) "Muted today · Resume" else "Snoozed · Resume",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = ext.limitUnder
+                                    )
+                                }
+                            }
+                        } else {
+                            QuickActionChip("Snooze 10m", Modifier.weight(1f)) { onSnoozeNudges(10) }
+                            QuickActionChip("Snooze 30m", Modifier.weight(1f)) { onSnoozeNudges(30) }
+                            QuickActionChip("Mute today", Modifier.weight(1f)) { onMuteNudgesToday() }
+                        }
+                    }
+                }
+            }
+
+            // Per-app tracking toggles (Reels & Shorts only)
+            item {
+                SectionLabel("Tracked apps")
+                EyeDCard {
+                    TrackedAppToggleRow(
+                        icon = Icons.Rounded.PlayCircle,
+                        tint = ext.reels,
+                        title = "Instagram Reels",
+                        subtitle = if (preferences.trackReelsEnabled) "Counting time & swipes in Reels" else "Paused — Reels won't be counted",
+                        checked = preferences.trackReelsEnabled,
+                        testTag = "toggle_track_reels",
+                        onCheckedChange = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTrackReelsEnabledChange(it)
+                        }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = ext.cardBorder.copy(alpha = 0.5f)
+                    )
+                    TrackedAppToggleRow(
+                        icon = Icons.Rounded.SmartDisplay,
+                        tint = ext.shorts,
+                        title = "YouTube Shorts",
+                        subtitle = if (preferences.trackShortsEnabled) "Counting time & swipes in Shorts" else "Paused — Shorts won't be counted",
+                        checked = preferences.trackShortsEnabled,
+                        testTag = "toggle_track_shorts",
+                        onCheckedChange = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTrackShortsEnabledChange(it)
+                        }
+                    )
+                    if (!preferences.trackReelsEnabled && !preferences.trackShortsEnabled) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "Both apps are paused. Turn one back on whenever you're ready to track again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ext.limitNear
                         )
                     }
                 }
@@ -564,6 +728,81 @@ private fun SettingsActionRow(
             contentDescription = null,
             tint = EyeDTheme.colors.secondaryText,
             modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun QuickActionChip(
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        border = BorderStroke(1.dp, EyeDTheme.colors.cardBorder.copy(alpha = 0.5f))
+    ) {
+        Box(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackedAppToggleRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) tint else EyeDTheme.colors.secondaryText,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = EyeDTheme.colors.secondaryText
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
         )
     }
 }

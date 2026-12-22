@@ -93,6 +93,7 @@ fun EyeDAppShell(viewModel: MainViewModel) {
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val permissionStatus by viewModel.permissionStatus.collectAsStateWithLifecycle()
     val todaySummary by viewModel.todaySummary.collectAsStateWithLifecycle()
+    val streakSummary by viewModel.streakSummary.collectAsStateWithLifecycle()
     val averageDailyMillis by viewModel.averageDailyMillis.collectAsStateWithLifecycle()
     val historyState by viewModel.historyUiState.collectAsStateWithLifecycle()
     val liveState by viewModel.liveTrackingState.collectAsStateWithLifecycle()
@@ -212,11 +213,17 @@ fun EyeDAppShell(viewModel: MainViewModel) {
                         composable(EyeDRoutes.TODAY) {
                             TodayScreen(
                                 summary = todaySummary,
+                                streakSummary = streakSummary,
                                 dailyLimitMinutes = preferences.dailyLimitMinutes,
                                 averageDailyMillis = averageDailyMillis,
                                 isTrackingActive = permissionStatus.accessibilityEnabled || liveState.isServiceConnected,
                                 isAccessibilityEnabled = permissionStatus.accessibilityEnabled,
                                 wasTrackingPreviouslyEnabled = preferences.wasTrackingPreviouslyEnabled,
+                                trackReelsEnabled = preferences.trackReelsEnabled,
+                                trackShortsEnabled = preferences.trackShortsEnabled,
+                                nudgesSnoozedUntilMs = preferences.nudgesSnoozedUntilMs,
+                                nudgesMutedToday = preferences.nudgesMutedDate == com.example.data.repository.SessionRepository.todayDateKey(),
+                                onResumeNudges = viewModel::resumeNudges,
                                 onOpenFixPermissions = {
                                     if (!permissionStatus.accessibilityEnabled) {
                                         if (!preferences.accessibilityConsentAccepted) {
@@ -228,7 +235,14 @@ fun EyeDAppShell(viewModel: MainViewModel) {
                                         navigateTab(EyeDRoutes.SETTINGS)
                                     }
                                 },
-                                onOpenHistory = { navigateTab(EyeDRoutes.HISTORY) }
+                                onOpenHistory = {
+                                    viewModel.selectHistoryAppFilter(null)
+                                    navigateTab(EyeDRoutes.HISTORY)
+                                },
+                                onOpenHistoryFiltered = { appFilter ->
+                                    viewModel.selectHistoryAppFilter(appFilter)
+                                    navigateTab(EyeDRoutes.HISTORY)
+                                }
                             )
                         }
                         composable(EyeDRoutes.HISTORY) {
@@ -236,6 +250,7 @@ fun EyeDAppShell(viewModel: MainViewModel) {
                                 uiState = historyState,
                                 canShiftForward = viewModel.canShiftHistoryForward(),
                                 onSelectRange = viewModel::selectHistoryRange,
+                                onSelectAppFilter = viewModel::selectHistoryAppFilter,
                                 onShiftPeriod = viewModel::shiftHistoryPeriod,
                                 onBarClick = viewModel::toggleHistoryBarSelection
                             )
@@ -247,6 +262,12 @@ fun EyeDAppShell(viewModel: MainViewModel) {
                                 onDailyLimitChange = viewModel::setDailyLimitMinutes,
                                 onContinuousReminderEnabledChange = viewModel::setContinuousReminderEnabled,
                                 onContinuousReminderMinutesChange = viewModel::setContinuousReminderMinutes,
+                                onEscalatingNudgesEnabledChange = viewModel::setEscalatingNudgesEnabled,
+                                onTrackReelsEnabledChange = viewModel::setTrackReelsEnabled,
+                                onTrackShortsEnabledChange = viewModel::setTrackShortsEnabled,
+                                onSnoozeNudges = viewModel::snoozeNudges,
+                                onMuteNudgesToday = viewModel::muteNudgesToday,
+                                onResumeNudges = viewModel::resumeNudges,
                                 onThemeModeChange = viewModel::setThemeMode,
                                 onExportCsv = viewModel::exportCsvToUri,
                                 onDeleteAllData = viewModel::deleteAllData,

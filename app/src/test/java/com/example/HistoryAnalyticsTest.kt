@@ -82,4 +82,57 @@ class HistoryAnalyticsTest {
         assertEquals(1, filtered.size)
         assertEquals("SHORTS", filtered.first().app)
     }
+
+    @Test
+    fun `history app filter scopes totals bars and comparison percentage`() {
+        val anchor = LocalDate.of(2026, 12, 22)
+        val sessions = listOf(
+            session(1, "REELS", LocalDate.of(2026, 12, 21), 10, 30, 20),
+            session(2, "SHORTS", LocalDate.of(2026, 12, 22), 15, 20, 15),
+            session(3, "REELS", LocalDate.of(2026, 12, 14), 10, 60, 45)
+        )
+
+        val reelsOnly = SessionRepository.buildHistorySummary(
+            allSessions = sessions,
+            range = HistoryRange.WEEK,
+            anchorDate = anchor,
+            appFilter = com.example.tracking.TrackedApp.REELS
+        )
+        assertEquals(30 * 60_000L, reelsOnly.totalMillis)
+        assertEquals(0L, reelsOnly.shortsMillis)
+        assertEquals(-50, reelsOnly.percentChangeFromPrevious)
+        assertEquals(1, reelsOnly.sessions.size)
+    }
+
+    @Test
+    fun `streak summary tracks consecutive under-limit days milestones and resets when over`() {
+        val today = LocalDate.of(2026, 12, 22)
+
+        // Empty history -> honest 0-day ready state
+        val empty = SessionRepository.computeStreakSummary(emptyList(), dailyLimitMinutes = 45, today = today)
+        assertEquals(0, empty.currentStreakDays)
+        assertEquals(false, empty.hasRecordedHistory)
+        assertEquals(7, empty.last7Days.size)
+
+        // 4 consecutive days under/near limit (day 2 has 0 sessions -> counts as mindful day)
+        val underStreak = listOf(
+            session(1, "REELS", today.minusDays(3), 10, 20, 15),
+            session(2, "SHORTS", today.minusDays(1), 18, 40, 25), // 40/45 near limit, still counts!
+            session(3, "REELS", today, 12, 15, 10)
+        )
+        val streak = SessionRepository.computeStreakSummary(underStreak, dailyLimitMinutes = 45, today = today)
+        assertEquals(4, streak.currentStreakDays)
+        assertEquals(4, streak.bestStreakDays)
+        assertEquals(listOf(1, 3), streak.unlockedMilestones)
+        assertEquals(7, streak.nextMilestoneDays)
+        assertEquals(com.example.data.repository.DayLimitStatus.NEAR, streak.last7Days[5].status)
+        assertEquals(com.example.data.repository.DayLimitStatus.UNDER, streak.last7Days[6].status)
+
+        // Going over limit today resets current streak to 0 while keeping bestStreakDays = 3
+        val overToday = underStreak + session(4, "SHORTS", today, 19, 40, 30)
+        val broken = SessionRepository.computeStreakSummary(overToday, dailyLimitMinutes = 45, today = today)
+        assertEquals(0, broken.currentStreakDays)
+        assertEquals(3, broken.bestStreakDays)
+        assertEquals(com.example.data.repository.DayLimitStatus.OVER, broken.last7Days[6].status)
+    }
 }

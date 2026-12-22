@@ -62,6 +62,7 @@ fun HistoryScreen(
     uiState: HistoryUiState,
     canShiftForward: Boolean,
     onSelectRange: (HistoryRange) -> Unit,
+    onSelectAppFilter: (TrackedApp?) -> Unit,
     onShiftPeriod: (Int) -> Unit,
     onBarClick: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -137,6 +138,47 @@ fun HistoryScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // App filter pills (All / Reels / Shorts) synced with Today card taps
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("history_app_filter_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppFilterPill(
+                        label = "All apps",
+                        selected = uiState.selectedAppFilter == null,
+                        accent = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectAppFilter(null)
+                        },
+                        testTag = "history_filter_all"
+                    )
+                    AppFilterPill(
+                        label = "Reels",
+                        selected = uiState.selectedAppFilter == TrackedApp.REELS,
+                        accent = ext.reels,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectAppFilter(if (uiState.selectedAppFilter == TrackedApp.REELS) null else TrackedApp.REELS)
+                        },
+                        testTag = "history_filter_reels"
+                    )
+                    AppFilterPill(
+                        label = "Shorts",
+                        selected = uiState.selectedAppFilter == TrackedApp.SHORTS,
+                        accent = ext.shorts,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectAppFilter(if (uiState.selectedAppFilter == TrackedApp.SHORTS) null else TrackedApp.SHORTS)
+                        },
+                        testTag = "history_filter_shorts"
+                    )
                 }
             }
 
@@ -366,5 +408,32 @@ private fun SessionRowCard(session: SessionEntity) {
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
+    }
+}
+
+@Composable
+private fun AppFilterPill(
+    label: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val ext = EyeDTheme.colors
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.testTag(testTag),
+        shape = RoundedCornerShape(50),
+        color = if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, if (selected) accent.copy(alpha = 0.5f) else ext.cardBorder.copy(alpha = 0.7f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (selected) accent else ext.secondaryText,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        )
     }
 }

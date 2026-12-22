@@ -9,6 +9,18 @@
 
 ---
 
+## Screenshots
+
+Place real device or emulator captures in [`docs/screenshots/`](docs/screenshots/) using the filenames below, then uncomment the table to display them on GitHub.
+
+<!--
+| Today (Light) | Today (Dark) | History | Settings | Onboarding |
+| :---: | :---: | :---: | :---: | :---: |
+| ![Today Light](docs/screenshots/today_light.png) | ![Today Dark](docs/screenshots/today_dark.png) | ![History](docs/screenshots/history.png) | ![Settings](docs/screenshots/settings.png) | ![Onboarding](docs/screenshots/onboarding.png) |
+-->
+
+---
+
 ## Key Features
 
 - **Today screen:** circular progress ring (green → amber → red with explicit status label), daily limit subtitle, side-by-side Reels and Shorts split cards (time + videos watched), sessions / longest / average-per-video stats, hourly distribution bar chart, and live `Active` / `Off` tracking status chip.

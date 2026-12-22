@@ -9,7 +9,9 @@ import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.example.EyeDApp
-import com.example.data.repository.SessionRepository
+import com.example.data.prefs.UserPreferences
+import com.example.notifications.NudgeDecision
+import com.example.notifications.NudgePolicy
 import com.example.util.PermissionUtils
 import com.example.widget.EyeDWidgetProvider
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,10 @@ class ScrollAccessibilityService : AccessibilityService() {
     private var lastKnownClassName: String = ""
     private var lastKnownWindowClass: String = ""
     private var lastSwipeReason: String = "—"
+    @Volatile
+    private var cachedPrefs: UserPreferences = UserPreferences()
+    private var prefsCollectorJob: Job? = null
+    private var continuousReminderCount: Int = 0
 
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -103,6 +109,21 @@ class ScrollAccessibilityService : AccessibilityService() {
                 detectionReason = "Service connected — waiting for Instagram or YouTube"
             )
         )
+        val app = application as? EyeDApp
+        prefsCollectorJob?.cancel()
+        if (app != null) {
+            prefsCollectorJob = scope.launch {
+                app.container.preferencesRepository.preferencesFlow.collect { prefs ->
+                    cachedPrefs = prefs
+                    val active = tracker.activeApp()
+                    if (active == TrackedApp.REELS && !prefs.trackReelsEnabled) {
+                        flushSessionImmediately(System.currentTimeMillis(), "Reels tracking paused in Settings")
+                    } else if (active == TrackedApp.SHORTS && !prefs.trackShortsEnabled) {
+                        flushSessionImmediately(System.currentTimeMillis(), "Shorts tracking paused in Settings")
+                    }
+                }
+            }
+        }
         updateHeartbeat(now)
     }
 
@@ -157,6 +178,7 @@ class ScrollAccessibilityService : AccessibilityService() {
             handleOutcome(outcome, now)
             schedulePauseFlushIfNeeded(now)
             cancelReminderJob()
+            continuousReminderCount = 0
             DebugTelemetryStore.update(
                 DebugSnapshot(
                     serviceEnabled = PermissionUtils.isAccessibilityServiceEnabled(this),
@@ -167,6 +189,43 @@ class ScrollAccessibilityService : AccessibilityService() {
                     detectionApp = "None",
                     detectionActive = false,
                     detectionReason = "Outside target apps ($pkg)",
+                    activeVideosInSession = 0,
+                    activeSessionSeconds = 0L,
+                    lastSwipeReason = lastSwipeReason
+                )
+            )
+            return
+        }
+
+        // Respect per-app tracking toggles (Reels / Shorts) with zero disk I/O.
+        val prefsNow = cachedPrefs
+        val isReelsPkg = pkg == DetectionConfig.INSTAGRAM_PACKAGE
+        val isShortsPkg = pkg == DetectionConfig.YOUTUBE_PACKAGE
+        if ((isReelsPkg && !prefsNow.trackReelsEnabled) || (isShortsPkg && !prefsNow.trackShortsEnabled)) {
+            val disabledLabel = if (isReelsPkg) "Reels" else "Shorts"
+            val outcome = tracker.onDetection(
+                result = DetectionResult(
+                    detectedApp = null,
+                    isPlayerActive = false,
+                    isNewVideoSwipe = false,
+                    reason = "$disabledLabel tracking turned off in Settings"
+                ),
+                timestampMs = now
+            )
+            handleOutcome(outcome, now)
+            schedulePauseFlushIfNeeded(now)
+            cancelReminderJob()
+            continuousReminderCount = 0
+            DebugTelemetryStore.update(
+                DebugSnapshot(
+                    serviceEnabled = PermissionUtils.isAccessibilityServiceEnabled(this),
+                    serviceConnected = true,
+                    lastEventTimeMs = now,
+                    currentPackage = pkg,
+                    currentClassName = lastKnownWindowClass.ifBlank { lastKnownClassName },
+                    detectionApp = "Paused",
+                    detectionActive = false,
+                    detectionReason = "$disabledLabel tracking disabled by user toggle",
                     activeVideosInSession = 0,
                     activeSessionSeconds = 0L,
                     lastSwipeReason = lastSwipeReason
@@ -230,6 +289,7 @@ class ScrollAccessibilityService : AccessibilityService() {
         } else {
             cancelReminderJob()
             schedulePauseFlushIfNeeded(now)
+            continuousReminderCount = 0
         }
 
         // Publish sanitized structural telemetry to in-memory Debug screen.
@@ -422,12 +482,27 @@ class ScrollAccessibilityService : AccessibilityService() {
                 flushSessionImmediately(safeEnd, "Window left target app")
                 return@launch
             }
+            val latestPrefs = app.container.preferencesRepository.getSnapshot()
+            val todayKey = SessionTracker.DATE_FORMATTER.format(
+                Instant.ofEpochMilli(checkNow).atZone(ZoneId.systemDefault()).toLocalDate()
+            )
+            if (NudgePolicy.isSuppressed(latestPrefs, todayKey, checkNow)) {
+                tracker.resetContinuousReminderCycle(checkNow)
+                return@launch
+            }
             val activeApp = tracker.activeApp() ?: return@launch
             if (tracker.shouldFireContinuousReminder(checkNow, thresholdMs)) {
+                continuousReminderCount = if (latestPrefs.escalatingNudgesEnabled) {
+                    continuousReminderCount + 1
+                } else {
+                    1
+                }
                 app.container.notificationHelper.postContinuousScrollingReminder(
                     app = activeApp,
-                    continuousMinutes = prefs.continuousReminderMinutes
+                    continuousMinutes = latestPrefs.continuousReminderMinutes,
+                    streakCount = continuousReminderCount
                 )
+                app.container.preferencesRepository.setContinuousNudgeCount(continuousReminderCount)
                 // Re-arm for another cycle if user chooses to keep watching.
                 tracker.resetContinuousReminderCycle(checkNow)
             }
@@ -471,16 +546,34 @@ class ScrollAccessibilityService : AccessibilityService() {
             val (savedTotal, _, _) = app.container.sessionRepository.getTodayTotalsSnapshot(todayKey)
             val activeBonus = if (includeActive) tracker.getActiveElapsedMs(nowMs) else 0L
             val totalToday = savedTotal + activeBonus
-            val limitMs = prefs.dailyLimitMinutes * 60_000L
-            if (limitMs <= 0L) return@launch
 
-            val ratio = totalToday.toDouble() / limitMs.toDouble()
-            if (ratio >= 1.0 && prefs.limit100NotifiedDate != todayKey) {
-                app.container.notificationHelper.postDailyLimitReached100(totalToday, prefs.dailyLimitMinutes)
-                app.container.preferencesRepository.markLimit100Notified(todayKey)
-            } else if (ratio >= 0.8 && prefs.limit80NotifiedDate != todayKey && prefs.limit100NotifiedDate != todayKey) {
-                app.container.notificationHelper.postDailyLimitWarning80(totalToday, prefs.dailyLimitMinutes)
-                app.container.preferencesRepository.markLimit80Notified(todayKey)
+            when (NudgePolicy.evaluateDailyLimitNudge(prefs, todayKey, totalToday, nowMs)) {
+                NudgeDecision.WARNING_80 -> {
+                    app.container.notificationHelper.postDailyLimitWarning80(totalToday, prefs.dailyLimitMinutes)
+                    app.container.preferencesRepository.markLimit80Notified(todayKey)
+                }
+                NudgeDecision.LIMIT_100 -> {
+                    app.container.notificationHelper.postDailyLimitReachedOrEscalation(
+                        totalMillis = totalToday,
+                        limitMinutes = prefs.dailyLimitMinutes,
+                        nudgeCount = 1
+                    )
+                    app.container.preferencesRepository.markLimit100Notified(todayKey, nowMs)
+                }
+                NudgeDecision.OVER_LIMIT_ESCALATION -> {
+                    val nextCount = if (prefs.overLimitNudgeDate == todayKey) {
+                        prefs.overLimitNudgeCount + 1
+                    } else {
+                        2
+                    }
+                    app.container.notificationHelper.postDailyLimitReachedOrEscalation(
+                        totalMillis = totalToday,
+                        limitMinutes = prefs.dailyLimitMinutes,
+                        nudgeCount = nextCount
+                    )
+                    app.container.preferencesRepository.recordOverLimitEscalation(todayKey, nextCount, nowMs)
+                }
+                NudgeDecision.NONE -> Unit
             }
         }
     }

@@ -63,7 +63,34 @@ data class HistorySummary(
     val previousTotalMillis: Long,
     val percentChangeFromPrevious: Int?, // null if previous period had 0 tracked time
     val bars: List<HistoryBarBucket>,
-    val sessions: List<SessionEntity>
+    val sessions: List<SessionEntity>,
+    val appFilter: TrackedApp? = null
+)
+
+enum class DayLimitStatus {
+    NO_DATA,
+    UNDER,
+    NEAR,
+    OVER
+}
+
+data class StreakDayDot(
+    val dateKey: String,
+    val shortLabel: String,
+    val status: DayLimitStatus,
+    val totalMillis: Long,
+    val isToday: Boolean
+)
+
+data class StreakSummary(
+    val currentStreakDays: Int,
+    val bestStreakDays: Int,
+    val hasRecordedHistory: Boolean,
+    val last7Days: List<StreakDayDot>,
+    val nextMilestoneDays: Int,
+    val unlockedMilestones: List<Int>,
+    val headline: String,
+    val encouragement: String
 )
 
 class SessionRepository(private val sessionDao: SessionDao) {
@@ -182,14 +209,141 @@ class SessionRepository(private val sessionDao: SessionDao) {
         fun buildHistorySummary(
             allSessions: List<SessionEntity>,
             range: HistoryRange,
-            anchorDate: LocalDate
+            anchorDate: LocalDate,
+            appFilter: TrackedApp? = null
         ): HistorySummary {
-            val grouped = allSessions.groupBy { it.dateKey }
-            return when (range) {
+            val scoped = if (appFilter == null) {
+                allSessions
+            } else {
+                allSessions.filter { it.app == appFilter.name }
+            }
+            val grouped = scoped.groupBy { it.dateKey }
+            val raw = when (range) {
                 HistoryRange.DAY -> buildDayHistory(grouped, anchorDate)
                 HistoryRange.WEEK -> buildWeekHistory(grouped, anchorDate)
                 HistoryRange.MONTH -> buildMonthHistory(grouped, anchorDate)
             }
+            return raw.copy(appFilter = appFilter)
+        }
+
+        fun computeStreakSummary(
+            allSessions: List<SessionEntity>,
+            dailyLimitMinutes: Int,
+            today: LocalDate = LocalDate.now()
+        ): StreakSummary {
+            val milestones = listOf(1, 3, 7, 14, 30)
+            val limitMs = dailyLimitMinutes.coerceAtLeast(1) * 60_000L
+            val totalsByDate = allSessions
+                .groupBy { it.dateKey }
+                .mapValues { (_, list) -> list.sumOf { it.durationMillis } }
+
+            val firstDate = totalsByDate.keys
+                .mapNotNull { runCatching { LocalDate.parse(it, DATE_FMT) }.getOrNull() }
+                .minOrNull()
+
+            if (firstDate == null || firstDate.isAfter(today)) {
+                val emptyDots = (6L downTo 0L).map { offset ->
+                    val day = today.minusDays(offset)
+                    StreakDayDot(
+                        dateKey = DATE_FMT.format(day),
+                        shortLabel = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                        status = DayLimitStatus.NO_DATA,
+                        totalMillis = 0L,
+                        isToday = day == today
+                    )
+                }
+                return StreakSummary(
+                    currentStreakDays = 0,
+                    bestStreakDays = 0,
+                    hasRecordedHistory = false,
+                    last7Days = emptyDots,
+                    nextMilestoneDays = 1,
+                    unlockedMilestones = emptyList(),
+                    headline = "Ready for Day 1",
+                    encouragement = "Stay under ${dailyLimitMinutes}m today to unlock your first mindful day."
+                )
+            }
+
+            fun statusFor(day: LocalDate): DayLimitStatus {
+                if (day.isBefore(firstDate) || day.isAfter(today)) return DayLimitStatus.NO_DATA
+                val total = totalsByDate[DATE_FMT.format(day)] ?: 0L
+                return when {
+                    total > limitMs -> DayLimitStatus.OVER
+                    total >= (limitMs * 0.8) -> DayLimitStatus.NEAR
+                    else -> DayLimitStatus.UNDER
+                }
+            }
+
+            // Current consecutive run ending today
+            var currentStreak = 0
+            var cursor = today
+            while (!cursor.isBefore(firstDate)) {
+                val status = statusFor(cursor)
+                if (status == DayLimitStatus.UNDER || status == DayLimitStatus.NEAR) {
+                    currentStreak++
+                    cursor = cursor.minusDays(1)
+                } else {
+                    break
+                }
+            }
+
+            // Best consecutive run from firstDate through today
+            var bestStreak = 0
+            var running = 0
+            var scan: LocalDate = firstDate
+            while (!scan.isAfter(today)) {
+                val status = statusFor(scan)
+                if (status == DayLimitStatus.UNDER || status == DayLimitStatus.NEAR) {
+                    running++
+                    if (running > bestStreak) bestStreak = running
+                } else {
+                    running = 0
+                }
+                scan = scan.plusDays(1)
+            }
+
+            val last7Dots = (6L downTo 0L).map { offset ->
+                val day = today.minusDays(offset)
+                val key = DATE_FMT.format(day)
+                StreakDayDot(
+                    dateKey = key,
+                    shortLabel = day.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault()),
+                    status = statusFor(day),
+                    totalMillis = totalsByDate[key] ?: 0L,
+                    isToday = day == today
+                )
+            }
+
+            val unlocked = milestones.filter { bestStreak >= it }
+            val nextTarget = milestones.firstOrNull { currentStreak < it } ?: 30
+            val todayStatus = statusFor(today)
+
+            val headline = when {
+                currentStreak == 0 -> "Fresh reset tomorrow"
+                currentStreak == 1 -> "1 day under your goal"
+                else -> "$currentStreak days under your goal"
+            }
+
+            val encouragement = when {
+                todayStatus == DayLimitStatus.OVER -> "Over ${dailyLimitMinutes}m today — no stress, tomorrow starts a new streak."
+                currentStreak >= 30 -> "Incredible rhythm. You've built a steady mindful habit."
+                currentStreak >= nextTarget -> "Milestone reached! Keep going gently at your own pace."
+                else -> {
+                    val remaining = (nextTarget - currentStreak).coerceAtLeast(1)
+                    "$remaining more ${if (remaining == 1) "day" else "days"} to reach your $nextTarget-day milestone."
+                }
+            }
+
+            return StreakSummary(
+                currentStreakDays = currentStreak,
+                bestStreakDays = bestStreak,
+                hasRecordedHistory = true,
+                last7Days = last7Dots,
+                nextMilestoneDays = nextTarget,
+                unlockedMilestones = unlocked,
+                headline = headline,
+                encouragement = encouragement
+            )
         }
 
         private fun buildDayHistory(
