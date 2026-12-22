@@ -1,0 +1,6 @@
+{
+  "name": "EyeD",
+  "description": "Offline wellbeing tracker for Instagram Reels and YouTube Shorts scrolling time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Main clock arc open at bottom-right for the play triangle -->
+    <path
+        android:pathData="M74.6,50.5 A21.5,21.5 0 1,0 56.5,75.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.6">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="62"
+                android:endY="78"
+                android:startX="46"
+                android:startY="28"
+                android:type="linear">
+                <item android:color="#FFE6DCF7" android:offset="0.0" />
+                <item android:color="#FFB19FD6" android:offset="0.45" />
+                <item android:color="#FF9685BE" android:offset="0.72" />
+                <item android:color="#FFE2B184" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Clock hands pointing 12 and ~4 o'clock -->
+    <path
+        android:pathData="M53.5,41.5 L53.5,53.5 L60.2,58.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="61"
+                android:endY="60"
+                android:startX="52"
+                android:startY="40"
+                android:type="linear">
+                <item android:color="#FFFFF3DC" android:offset="0.0" />
+                <item android:color="#FFEBB980" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Rounded play triangle tucked cleanly in the bottom-right opening -->
+    <path
+        android:pathData="M65.8,60.8 Q65.8,58.2 68.1,59.5 L77.8,65.2 Q80.0,66.5 77.8,67.8 L68.1,73.5 Q65.8,74.8 65.8,72.2 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="78"
+                android:endY="74"
+                android:startX="65"
+                android:startY="59"
+                android:type="linear">
+                <item android:color="#FFFFF3DC" android:offset="0.0" />
+                <item android:color="#FFE8B276" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

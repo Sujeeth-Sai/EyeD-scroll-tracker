@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">EyeD</string>
+    <string name="accessibility_service_label">EyeD Scroll Tracker</string>
+    <string name="accessibility_service_description">Counts time and swipes ONLY when you are watching Instagram Reels or YouTube Shorts. EyeD works 100% offline and never reads, stores, or logs messages, captions, usernames, or typed text.</string>
+
+    <string name="nav_today">Today</string>
+    <string name="nav_history">History</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="widget_description">Shows today\'s Reels and Shorts scrolling time, daily progress ring, and app split.</string>
+    <string name="widget_title_today">EyeD · Today</string>
+    <string name="widget_ring_cd">Daily scrolling limit progress ring</string>
+
+    <string name="notification_channel_limits">Daily limit alerts</string>
+    <string name="notification_channel_limits_desc" formatted="false">Supportive check-ins when you reach 80% or 100% of your daily scrolling goal.</string>
+    <string name="notification_channel_breaks">Mindful break reminders</string>
+    <string name="notification_channel_breaks_desc">Gentle nudges after continuous short-form video scrolling.</string>
+    <string name="notification_channel_health">Tracking status</string>
+    <string name="notification_channel_health_desc">Alerts if EyeD\'s tracking service is turned off or paused by Android.</string>
+</resources>

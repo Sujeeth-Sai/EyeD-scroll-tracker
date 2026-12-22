@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="eyed_background_dark">#0E0F13</color>
+    <color name="eyed_background_light">#F7F7FA</color>
+    <color name="eyed_surface_dark">#181A20</color>
+    <color name="eyed_accent_reels">#E1508A</color>
+    <color name="eyed_accent_shorts">#FF5A4F</color>
+    <color name="eyed_limit_ok">#3DD68C</color>
+    <color name="eyed_limit_near">#FFB547</color>
+    <color name="eyed_limit_over">#FF5A4F</color>
+</resources>
