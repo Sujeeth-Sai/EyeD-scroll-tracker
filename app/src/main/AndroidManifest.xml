@@ -52,6 +52,18 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
+        <!-- Quick Settings tile for 1-tap pause before opening UPI / banking apps -->
+        <service
+            android:name=".tracking.EyeDQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_notification_eye"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Handle reboot, app update, date rollover, and timezone changes -->
         <receiver
             android:name=".tracking.SystemEventReceiver"

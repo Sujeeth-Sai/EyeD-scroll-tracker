@@ -57,6 +57,12 @@ Because Android restricts Accessibility services for APKs installed outside Goog
    - Confirm with your PIN/biometrics.
 3. Return to **Settings → Accessibility → Downloaded apps → EyeD** and turn it on.
 
+### UPI & Banking Apps Compatibility
+Many Indian UPI and banking apps (PhonePe, Google Pay, Paytm, YONO, HDFC, etc.) check whether *any* non-system or sideloaded app has an active Accessibility service and block payments while it is enabled — even though EyeD is strictly limited to `com.instagram.android` and `com.google.android.youtube` and cannot see payment apps.
+
+- **One-tap pause:** Open **Settings → Pause for UPI & banking apps** to turn off EyeD's Accessibility service immediately (`disableSelf()`), then tap the **Turn back on** notification when your payment is done.
+- **Quick Settings tile:** Pull down the notification shade, tap Edit (pencil icon), and add the **EyeD Pause** tile to toggle off before opening UPI apps without leaving them.
+
 ---
 
 ## Running Tests

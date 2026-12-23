@@ -16,8 +16,15 @@ object TrackingStateStore {
     @Volatile
     private var flushCallback: ((Long, String) -> Unit)? = null
 
+    @Volatile
+    private var disableSelfCallback: ((String) -> Unit)? = null
+
     fun registerFlushCallback(callback: ((Long, String) -> Unit)?) {
         flushCallback = callback
+    }
+
+    fun registerDisableSelfCallback(callback: ((String) -> Unit)?) {
+        disableSelfCallback = callback
     }
 
     /**
@@ -26,6 +33,16 @@ object TrackingStateStore {
      */
     fun requestImmediateFlush(reason: String, nowMs: Long = System.currentTimeMillis()) {
         flushCallback?.invoke(nowMs, reason)
+    }
+
+    /**
+     * Requests the running AccessibilityService to flush and call `disableSelf()`.
+     * Returns true if an active service instance received the request.
+     */
+    fun requestDisableService(reason: String): Boolean {
+        val cb = disableSelfCallback ?: return false
+        cb.invoke(reason)
+        return true
     }
 
     fun update(transform: (LiveTrackingState) -> LiveTrackingState) {

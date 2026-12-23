@@ -286,6 +286,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun pauseTrackingForUpi() {
+        viewModelScope.launch {
+            prefsRepo.recordServiceHeartbeat(System.currentTimeMillis(), enabled = false)
+            val disabled = TrackingStateStore.requestDisableService("Paused for UPI / banking apps")
+            if (disabled) {
+                val updated = PermissionUtils.checkStatus(app).copy(accessibilityEnabled = false)
+                _permissionStatus.value = updated
+                _toastMessage.value = "EyeD paused so UPI apps work normally"
+            } else {
+                PermissionUtils.openAccessibilitySettings(app)
+                _toastMessage.value = "Turn off EyeD Scroll Tracker in Accessibility"
+            }
+        }
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { prefsRepo.setThemeMode(mode) }
     }

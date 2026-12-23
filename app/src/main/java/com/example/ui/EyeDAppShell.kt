@@ -268,6 +268,7 @@ fun EyeDAppShell(viewModel: MainViewModel) {
                                 onSnoozeNudges = viewModel::snoozeNudges,
                                 onMuteNudgesToday = viewModel::muteNudgesToday,
                                 onResumeNudges = viewModel::resumeNudges,
+                                onPauseForUpi = viewModel::pauseTrackingForUpi,
                                 onThemeModeChange = viewModel::setThemeMode,
                                 onExportCsv = viewModel::exportCsvToUri,
                                 onDeleteAllData = viewModel::deleteAllData,

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -85,6 +86,7 @@ fun SettingsScreen(
     onSnoozeNudges: (Int) -> Unit,
     onMuteNudgesToday: () -> Unit,
     onResumeNudges: () -> Unit,
+    onPauseForUpi: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onExportCsv: (android.net.Uri) -> Unit,
     onDeleteAllData: () -> Unit,
@@ -445,6 +447,29 @@ fun SettingsScreen(
                         subtitle = if (permissionStatus.accessibilityEnabled) "Active on Reels & Shorts only" else "Required for tracking",
                         granted = permissionStatus.accessibilityEnabled,
                         onClick = { PermissionUtils.openAccessibilitySettings(context) }
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        color = ext.cardBorder.copy(alpha = 0.5f)
+                    )
+                    SettingsActionRow(
+                        icon = Icons.Rounded.AccountBalance,
+                        title = if (permissionStatus.accessibilityEnabled) "Pause for UPI & banking apps" else "UPI mode ready (paused)",
+                        subtitle = if (permissionStatus.accessibilityEnabled) {
+                            "UPI apps block active sideloaded Accessibility services. Tap to turn it off in 1 tap (or add the EyeD Pause Quick Settings tile)."
+                        } else {
+                            "Accessibility is off so UPI apps work normally. Tap to turn EyeD back on when you're done."
+                        },
+                        tint = if (permissionStatus.accessibilityEnabled) ext.limitNear else ext.limitUnder,
+                        testTag = "upi_pause_row",
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (permissionStatus.accessibilityEnabled) {
+                                onPauseForUpi()
+                            } else {
+                                PermissionUtils.openAccessibilitySettings(context)
+                            }
+                        }
                     )
                     if (permissionStatus.needsRestrictedSettingsHint && !permissionStatus.accessibilityEnabled) {
                         Spacer(Modifier.height(6.dp))

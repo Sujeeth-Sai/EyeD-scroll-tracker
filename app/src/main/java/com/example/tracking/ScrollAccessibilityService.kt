@@ -97,6 +97,19 @@ class ScrollAccessibilityService : AccessibilityService() {
             }
             flushSessionImmediately(effectiveEnd, reason)
         }
+        TrackingStateStore.registerDisableSelfCallback { reason ->
+            val flushNow = System.currentTimeMillis()
+            flushSessionImmediately(flushNow, reason)
+            val app = application as? EyeDApp
+            if (app != null) {
+                scope.launch(Dispatchers.IO) {
+                    app.container.preferencesRepository.recordServiceHeartbeat(flushNow, enabled = false)
+                }
+                app.container.notificationHelper.postUpiPauseReminder()
+            }
+            TrackingStateStore.setServiceConnected(connected = false, enabledInSettings = false, nowMs = flushNow)
+            disableSelf()
+        }
         TrackingStateStore.setServiceConnected(
             connected = true,
             enabledInSettings = true,
@@ -320,6 +333,7 @@ class ScrollAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         TrackingStateStore.registerFlushCallback(null)
+        TrackingStateStore.registerDisableSelfCallback(null)
         flushSessionImmediately(System.currentTimeMillis(), "Service unbound")
         TrackingStateStore.setServiceConnected(
             connected = false,
@@ -330,6 +344,7 @@ class ScrollAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         TrackingStateStore.registerFlushCallback(null)
+        TrackingStateStore.registerDisableSelfCallback(null)
         runCatching { unregisterReceiver(systemReceiver) }
         flushSessionImmediately(System.currentTimeMillis(), "Service destroyed")
         TrackingStateStore.setServiceConnected(

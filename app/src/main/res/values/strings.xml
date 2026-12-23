@@ -2,6 +2,7 @@
     <string name="app_name">EyeD</string>
     <string name="accessibility_service_label">EyeD Scroll Tracker</string>
     <string name="accessibility_service_description">Counts time and swipes ONLY when you are watching Instagram Reels or YouTube Shorts. EyeD works 100% offline and never reads, stores, or logs messages, captions, usernames, or typed text.</string>
+    <string name="quick_tile_label">EyeD Pause</string>
 
     <string name="nav_today">Today</string>
     <string name="nav_history">History</string>

@@ -128,6 +128,35 @@ class NotificationHelper(private val context: Context) {
         )
     }
 
+    fun postUpiPauseReminder() {
+        if (!canPostNotifications()) return
+        val a11yIntent = Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            401,
+            a11yIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_HEALTH)
+            .setSmallIcon(R.drawable.ic_notification_eye)
+            .setContentTitle("EyeD paused for UPI / banking")
+            .setContentText("Accessibility is turned off so payment apps work normally. Tap to turn EyeD back on when you're done.")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("Accessibility is turned off so payment apps work normally. Tap to turn EyeD back on when you're done.")
+            )
+            .setContentIntent(pi)
+            .addAction(NotificationCompat.Action.Builder(0, "Turn back on", pi).build())
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_UPI_PAUSE, notification)
+        }
+    }
+
     private fun buildAction(
         notifId: Int,
         requestCode: Int,
@@ -190,5 +219,6 @@ class NotificationHelper(private val context: Context) {
         const val NOTIF_ID_LIMIT_100 = 1002
         const val NOTIF_ID_BREAK_REMINDER = 1003
         const val NOTIF_ID_SERVICE_HEALTH = 1004
+        const val NOTIF_ID_UPI_PAUSE = 1005
     }
 }
